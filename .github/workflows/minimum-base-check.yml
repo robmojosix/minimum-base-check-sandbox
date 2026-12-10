@@ -64,3 +64,5 @@ jobs:
             --silent
 
           exit "$result"
+
+# touched to force workflow re-registration
