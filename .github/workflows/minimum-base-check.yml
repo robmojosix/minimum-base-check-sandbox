@@ -1,0 +1,66 @@
+# Minimum base check (MOB-6305)
+#
+# Verifies that a PR branch contains every merged PR labelled `requires-rebase`
+# (a "fundamental change"). Posts a `minimum-base` commit status on the PR head;
+# making that status a required check in the branch ruleset blocks merging
+# until the branch is rebased or updated.
+#
+# Uses pull_request_target so the status can be written for fork PRs too.
+# SECURITY: this workflow must never check out or execute PR code. It checks
+# out the base branch only and fetches the PR head as data for git ancestry.
+name: Minimum base
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+concurrency:
+  group: minimum-base-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: minimum-base
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out base branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check branch contains all fundamental changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # Fetch the PR head as data only (works for forks via the pull ref).
+          git fetch --no-tags origin "pull/${PR_NUMBER}/head"
+
+          set +e
+          ./scripts/check-minimum-base.sh "$HEAD_SHA"
+          result=$?
+          set -e
+
+          if [ "$result" -eq 0 ]; then
+            state=success
+            description="Branch contains all fundamental changes"
+          else
+            state=failure
+            description="Rebase required: fundamental changes have been merged to main"
+          fi
+
+          gh api "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
+            -f state="$state" \
+            -f context=minimum-base \
+            -f description="$description" \
+            -f target_url="https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/minimum-base-check.md" \
+            --silent
+
+          exit "$result"
