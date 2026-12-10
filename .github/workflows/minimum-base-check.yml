@@ -5,13 +5,16 @@
 # making that status a required check in the branch ruleset blocks merging
 # until the branch is rebased or updated.
 #
-# Uses pull_request_target so the status can be written for fork PRs too.
+# SANDBOX NOTE: uses pull_request instead of pull_request_target because this
+# repo was flipped private->public, which left pull_request_target runs in a
+# permanent startup_failure state (GitHub platform quirk). The mobile-app
+# version keeps pull_request_target to support fork PRs.
 # SECURITY: this workflow must never check out or execute PR code. It checks
 # out the base branch only and fetches the PR head as data for git ancestry.
 name: Minimum base
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize]
     branches: [main]
 
@@ -64,5 +67,3 @@ jobs:
             --silent
 
           exit "$result"
-
-# touched to force workflow re-registration
